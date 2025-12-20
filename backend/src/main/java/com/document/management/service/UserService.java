@@ -27,9 +27,12 @@ public class UserService {
 
     @Autowired
     private UserRepository userRepo;
-    @Autowired private RoleRepository roleRepo;
-    @Autowired private CompanyRepository companyRepo;
-    @Autowired private JwtUtil jwtUtil;
+    @Autowired
+    private RoleRepository roleRepo;
+    @Autowired
+    private CompanyRepository companyRepo;
+    @Autowired
+    private JwtUtil jwtUtil;
 
     public UserResponse register(RegisterRequest req) {
 
@@ -58,32 +61,44 @@ public class UserService {
     }
 
 
-
     public LoginResponse login(LoginRequest req) {
-        User user = userRepo.findByEmail(req.email).orElseThrow();
+        User user = userRepo.findByEmail(req.email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         // MUST check approval
         if (!user.isApproved()) {
             throw new RuntimeException("User is not approved by admin yet");
         }
-
         if (!new BCryptPasswordEncoder().matches(req.password, user.getPassword())) {
             throw new RuntimeException("Invalid password");
         }
-
+        if (user.getRole().getName() == RoleType.USER && user.getCompany() == null) {
+            throw new RuntimeException("USER must be associated with a company");
+        }
         String roleName = user.getRole().getName().name();
-        return new LoginResponse(jwtUtil.generateToken(user), roleName);
+        Long userId = user.getId();
+        Long companyId = null;
+        if (user.getCompany() != null) {
+            companyId = user.getCompany().getId();
+        }
+        return new LoginResponse(
+                jwtUtil.generateToken(user),
+                roleName,
+                userId,
+                companyId
+        );
     }
 
+
     public List<UserResponse> listUsers() {
-        return userRepo.findAllUsersOrderByCreatedAtDesc().stream()
-                .map(u -> new UserResponse(u.getId(), u.getEmail(), u.getRole(), u.getCompany(),u.isApproved(),u.getStatus()))
+        return userRepo.findAllUsersByStatusOrderByCreatedAtDesc(Status.ACTIVE).stream()
+                .map(u -> new UserResponse(u.getId(), u.getEmail(), u.getRole(), u.getCompany(), u.isApproved(), u.getStatus()))
                 .collect(Collectors.toList());
     }
 
     public List<UserResponse> listPendingUsers() {
-        return userRepo.findPendingUsersOrderByCreatedAtDesc().stream()
-                .map(u -> new UserResponse(u.getId(), u.getEmail(), u.getRole(), u.getCompany(),u.isApproved(),u.getStatus()))
+        return userRepo.findPendingUsersByStatusOrderByCreatedAtDesc(Status.ACTIVE).stream()
+                .map(u -> new UserResponse(u.getId(), u.getEmail(), u.getRole(), u.getCompany(), u.isApproved(), u.getStatus()))
                 .collect(Collectors.toList());
     }
 
@@ -110,31 +125,42 @@ public class UserService {
         User user = userRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        // Map entity -> DTO (do NOT expose password or sensitive fields)
-        return new UserResponse(
-                user.getId(),
-                user.getEmail(),
-                user.getRole(),
-                user.getCompany(),
-                user.isApproved(),
-                user.getStatus()
-        );
-    }
-    @Transactional
-    public void softDeleteUser(Long id) {
-        User user = userRepo.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found"));
-        user.setStatus(Status.INACTIVE);
-        userRepo.save(user);
-    }
-    @Transactional
-    public void hardDeleteUser(Long id) {
-        if (!userRepo.existsById(id)) {
-            throw new RuntimeException("User not found");
+        if (user.getStatus() != Status.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "User not found");
         }
-        userRepo.deleteById(id);
+
+
+
+            // Map entity -> DTO (do NOT expose password or sensitive fields)
+            return new UserResponse(
+                    user.getId(),
+                    user.getEmail(),
+                    user.getRole(),
+                    user.getCompany(),
+                    user.isApproved(),
+                    user.getStatus()
+            );
+
+
+        }
+
+        @Transactional
+        public void softDeleteUser (Long id){
+            User user = userRepo.findById(id)
+                    .orElseThrow(() -> new RuntimeException("User not found"));
+            user.setStatus(Status.INACTIVE);
+            userRepo.save(user);
+        }
+        @Transactional
+        public void hardDeleteUser (Long id){
+            if (!userRepo.existsById(id)) {
+                throw new RuntimeException("User not found");
+            }
+            userRepo.deleteById(id);
+        }
+
+
     }
 
-
-}
 
