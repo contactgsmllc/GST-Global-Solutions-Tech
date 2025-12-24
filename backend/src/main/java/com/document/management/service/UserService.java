@@ -37,28 +37,44 @@ public class UserService {
     public UserResponse register(RegisterRequest req) {
 
         User user = new User();
+
         user.setEmail(req.getEmail());
         user.setPassword(new BCryptPasswordEncoder().encode(req.getPassword()));
-        user.setCompany(
-                companyRepo.findById(req.getCompanyId())
-                        .orElseThrow(() -> new RuntimeException("Company not found"))
-        );
+
+        // ✅ NEW: name mapping (THIS WAS MISSING)
+        user.setFirstName(req.getFirstName());
+        user.setMiddleName(req.getMiddleName());
+        user.setLastName(req.getLastName());
+
+        if (req.getCompanyId() != null) {
+            user.setCompany(
+                    companyRepo.findById(req.getCompanyId())
+                            .orElseThrow(() -> new RuntimeException("Company not found"))
+            );
+        }
+
         Role userRole = roleRepo.findByName(RoleType.USER)
                 .orElseThrow(() -> new RuntimeException("USER role not found in database"));
 
         user.setRole(userRole);
         user.setApproved(false);
+        user.setStatus(Status.ACTIVE);
+
         userRepo.save(user);
+
         return new UserResponse(
                 user.getId(),
                 user.getEmail(),
                 user.getRole(),
                 user.getCompany(),
                 user.isApproved(),
-                user.getStatus()
-
+                user.getStatus(),
+                user.getFirstName(),
+                user.getMiddleName(),
+                user.getLastName()
         );
     }
+
 
 
     public LoginResponse login(LoginRequest req) {
@@ -86,19 +102,20 @@ public class UserService {
                 roleName,
                 userId,
                 companyId
+
+
         );
     }
 
-
-    public List<UserResponse> listUsers() {
-        return userRepo.findAllUsersByStatusOrderByCreatedAtDesc(Status.ACTIVE).stream()
-                .map(u -> new UserResponse(u.getId(), u.getEmail(), u.getRole(), u.getCompany(), u.isApproved(), u.getStatus()))
+    public List<UserResponse> listAllUsers() {
+        return userRepo.findAllUsersOrderByCreatedAtDesc().stream()
+                .map(u -> new UserResponse(u.getId(), u.getEmail(), u.getRole(), u.getCompany(), u.isApproved(), u.getStatus(), u.getFirstName(), u.getMiddleName(),u.getLastName()))
                 .collect(Collectors.toList());
     }
 
     public List<UserResponse> listPendingUsers() {
-        return userRepo.findPendingUsersByStatusOrderByCreatedAtDesc(Status.ACTIVE).stream()
-                .map(u -> new UserResponse(u.getId(), u.getEmail(), u.getRole(), u.getCompany(), u.isApproved(), u.getStatus()))
+        return userRepo.findPendingUsersByStatusOrderByCreatedAtDesc().stream()
+                .map(u -> new UserResponse(u.getId(), u.getEmail(), u.getRole(), u.getCompany(), u.isApproved(), u.getStatus(),u.getFirstName(),u.getMiddleName(),u.getLastName()))
                 .collect(Collectors.toList());
     }
 
@@ -116,7 +133,10 @@ public class UserService {
                 user.getRole(),
                 user.getCompany(),
                 user.isApproved(),
-                user.getStatus()
+                user.getStatus(),
+                user.getFirstName(),
+                user.getMiddleName(),
+                user.getLastName()
         );
     }
 
@@ -124,11 +144,6 @@ public class UserService {
     public UserResponse getUserById(Long id) {
         User user = userRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
-
-        if (user.getStatus() != Status.ACTIVE) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "User not found");
-        }
 
 
 
@@ -139,7 +154,10 @@ public class UserService {
                     user.getRole(),
                     user.getCompany(),
                     user.isApproved(),
-                    user.getStatus()
+                    user.getStatus(),
+                    user.getFirstName(),
+                    user.getMiddleName(),
+                    user.getLastName()
             );
 
 
@@ -160,7 +178,22 @@ public class UserService {
             userRepo.deleteById(id);
         }
 
+    @Transactional
+    public User reactivateUser(Long userId) {
 
+        User user = userRepo.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (user.getStatus() == Status.ACTIVE) {
+            throw new RuntimeException("User is already active");
+        }
+
+        user.setStatus(Status.ACTIVE);
+        return userRepo.save(user);
     }
+
+
+
+}
 
 

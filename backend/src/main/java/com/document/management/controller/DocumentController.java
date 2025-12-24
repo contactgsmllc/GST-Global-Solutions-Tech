@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
-@RequestMapping("/api/companies/{companyId}/documents")
+@RequestMapping("/users/companies/{companyId}/documents")
 public class DocumentController {
 
     private final DocumentService docService;
@@ -50,7 +50,8 @@ public class DocumentController {
                         d.getContentType(),
                         d.getSize(),
                         d.getUploadedAt(),
-                        d.getUploadedByUserId()
+                        d.getUploadedByUserId(),
+                        d.getStatus()
                 ))
                 .collect(Collectors.toList());
     }

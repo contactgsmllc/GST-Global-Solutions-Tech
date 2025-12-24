@@ -35,7 +35,7 @@ public class UserAdminController {
 
     @GetMapping
     public List<UserResponse> listUsers() {
-        return userService.listUsers();
+        return userService.listAllUsers();
     }
 
     @PostMapping
@@ -44,6 +44,9 @@ public class UserAdminController {
         user.setEmail(req.getEmail());
         user.setPassword(passwordEncoder.encode(req.getPassword()));
         user.setCompany(companyRepo.findById(req.getCompanyId()).orElseThrow());
+        user.setFirstName(req.getFirstName());
+        user.setMiddleName(req.getMiddleName());
+        user.setLastName(req.getLastName());
 
         // Assign role: since RegisterRequest no longer contains roleId,
         // pick a sensible default role by name (try "USER" then "ROLE_USER"), otherwise fallback to any role.
@@ -103,5 +106,10 @@ public class UserAdminController {
         userService.hardDeleteUser(id);
         return ResponseEntity.noContent().build();
     }
+    @PutMapping("/{id}/reactivate")
+    public ResponseEntity<User> reactivateUser(@PathVariable Long id) {
+        return ResponseEntity.ok(userService.reactivateUser(id));
+    }
+
 
 }
